@@ -1,9 +1,9 @@
 package com.example.bookshelf.controller;
 
 import com.example.bookshelf.model.Book;
+import com.example.bookshelf.repository.BookRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 
@@ -27,7 +27,4 @@ public class BookController {
     public Book addBook(@RequestBody Book incoming) {
         return bookRepository.save(new Book(incoming.getTitle(), incoming.getAuthor()));
     }
-}
-
-interface BookRepository extends JpaRepository<Book, String> {
 }

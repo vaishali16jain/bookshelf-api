@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "activeProfile": "vaishali",
+  "profiles": {
+    "vaishali": {
+      "provider": "ai-run-sso",
+      "apiKey": "sso-provided",
+      "baseUrl": "https://codemie.lab.epam.com/code-assistant-api",
+      "model": "claude-4-5-sonnet",
+      "haikuModel": "claude-haiku-5-5",
+      "sonnetModel": "claude-4-5-sonnet",
+      "opusModel": "claude-opus-5-5",
+      "name": "vaishali"
+    }
+  },
+  "workspace": {
+    "codeMieUrl": "https://codemie.lab.epam.com/",
+    "codeMieProject": "vaishali_jain1@epam.com"
+  }
+}

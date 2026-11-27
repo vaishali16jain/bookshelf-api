@@ -1,11 +1,15 @@
 -- US-103: Add status, createdAt, and categories support to Book entity
 -- Migration to support reading status tracking, timestamps, and categories
 
--- Add status column with default value
-ALTER TABLE book ADD COLUMN IF NOT EXISTS status VARCHAR(10) NOT NULL DEFAULT 'UNREAD';
+-- Add status column with default
+ALTER TABLE book ADD COLUMN status VARCHAR(10) DEFAULT 'UNREAD';
 
--- Add createdAt timestamp column with default value
-ALTER TABLE book ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
+-- Add createdAt timestamp column
+ALTER TABLE book ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+
+-- Update any NULL values (defensive, shouldn't be any with DEFAULT)
+UPDATE book SET status = 'UNREAD' WHERE status IS NULL;
+UPDATE book SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL;
 
 -- Create book_categories join table for many-to-many relationship
 CREATE TABLE IF NOT EXISTS book_categories (
@@ -14,12 +18,7 @@ CREATE TABLE IF NOT EXISTS book_categories (
     CONSTRAINT fk_book_categories_book FOREIGN KEY (book_id) REFERENCES book(id) ON DELETE CASCADE
 );
 
--- Add index on category for case-insensitive filtering performance
-CREATE INDEX IF NOT EXISTS idx_book_categories_lower_category ON book_categories(LOWER(category));
-
--- Backfill existing records with defaults (in case schema existed before migration)
--- Set status to UNREAD for any existing books that might have NULL (defensive)
-UPDATE book SET status = 'UNREAD' WHERE status IS NULL;
-
--- Set createdAt to current timestamp for existing books that might have NULL (defensive)
-UPDATE book SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL;
+-- Add simple index on category column for filtering performance
+-- Note: H2 doesn't support function-based indexes like LOWER(category)
+-- Case-insensitive matching will still work via JPQL/Criteria LOWER() function
+CREATE INDEX IF NOT EXISTS idx_book_categories_category ON book_categories(category);
