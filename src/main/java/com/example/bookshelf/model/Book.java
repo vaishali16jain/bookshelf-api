@@ -22,7 +22,7 @@ public class Book {
     @Column(nullable = false)
     private ReadingStatus status = ReadingStatus.UNREAD;
 
-    @ElementCollection
+    @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "book_categories", joinColumns = @JoinColumn(name = "book_id"))
     @Column(name = "category", length = 50)
     private List<String> categories = new ArrayList<>();
