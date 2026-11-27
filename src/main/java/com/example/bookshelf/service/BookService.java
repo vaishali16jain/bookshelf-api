@@ -113,7 +113,8 @@ public class BookService {
         // Update categories if provided
         if (categories != null) {
             validateCategories(categories);
-            book.setCategories(categories);
+            // Create mutable copy to avoid UnsupportedOperationException
+            book.setCategories(new java.util.ArrayList<>(categories));
         }
 
         return bookRepository.save(book);
@@ -137,7 +138,7 @@ public class BookService {
 
         // Apply defaults
         ReadingStatus bookStatus = (status != null) ? status : ReadingStatus.UNREAD;
-        List<String> bookCategories = (categories != null) ? categories : List.of();
+        List<String> bookCategories = (categories != null) ? new java.util.ArrayList<>(categories) : new java.util.ArrayList<>();
 
         // Validate categories
         validateCategories(bookCategories);
