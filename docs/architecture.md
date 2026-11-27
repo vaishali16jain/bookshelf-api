@@ -30,10 +30,11 @@
   - **Filtering**: Build dynamic queries combining `title`, `author`, `status`, and `category` filters
   - **Sorting**: Map `sortBy` parameter to entity fields; default to `title` ascending
   - **Pagination**: Construct `Pageable` object from `page`, `size`, `sortBy`, `order` parameters with validation (clamp size to max 100, treat negative page as 0)
-  - **Status updates**: Validate status enum values (case-insensitive parsing)
-  - **Category validation**: Ensure each category is 1-50 chars, non-blank
+  - **Status updates**: Validate status enum values (case-insensitive parsing via `ReadingStatus.valueOf(value.toUpperCase())`)
+  - **Category validation**: Ensure each category is 1-50 chars, non-blank (validation happens in service layer before persistence)
   - **Get unique categories**: Query distinct categories across all books, sorted alphabetically (case-insensitive)
 - If service layer does not exist yet, introduce it here to keep controller thin and logic testable
+- **Validation strategy**: All business validation (category length, enum parsing, field constraints) occurs in service layer, not controller, for consistency and testability
 
 **Controller Layer (`controller/BookController.java`)**
 - Modify `GET /books` signature:
@@ -53,12 +54,20 @@
 - `BookResponse`: includes all fields (`id`, `title`, `author`, `status`, `categories`, `createdAt`)
 
 **Exception Handling (`exception/GlobalExceptionHandler.java`)**
-- Handle invalid enum values (e.g., `IllegalArgumentException` from enum parsing) → `400 Bad Request`
-- Handle invalid category validation → `400 Bad Request`
-- Existing handlers for `404 Not Found` remain unchanged
+- Handle invalid enum values (e.g., `IllegalArgumentException` from enum parsing) → `400 Bad Request` with message `"please check the request payload"` (exact match per requirements)
+- Handle invalid category validation (via custom `InvalidBookException`) → `400 Bad Request` with message `"please check the request payload"`
+- Existing handlers for `404 Not Found` remain unchanged (message: `"no book present"`)
 
 **Configuration**
 - Enable JPA Auditing: add `@EnableJpaAuditing` to main application class or configuration class to auto-populate `createdAt`
+
+**Database Migration (`src/main/resources/db/migration/V2__add_us103_fields.sql` - Flyway)**
+- Add `status` column to `book` table: `VARCHAR(10) NOT NULL DEFAULT 'UNREAD'`
+- Add `created_at` column to `book` table: `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
+- Create `book_categories` join table: `book_id BIGINT`, `category VARCHAR(50)`, foreign key to `book(id)`
+- Add index on `book_categories.category` for case-insensitive filtering performance: `CREATE INDEX idx_book_categories_lower_category ON book_categories(LOWER(category))`
+- Backfill existing books: set `status = 'UNREAD'` and `created_at = CURRENT_TIMESTAMP` for all existing records (defaults handle new inserts, but explicit backfill ensures consistency)
+- **Migration tool**: Use Flyway (add `spring-boot-starter-flyway` dependency to `pom.xml`)
 
 ### Data Flow
 
@@ -74,7 +83,7 @@
    - `Specification<Book>` or dynamic query combining:
      - `author` contains "Herbert" (case-insensitive)
      - `status` equals `READ`
-     - `categories` contains "Fiction" (case-insensitive)
+     - `categories` contains "Fiction" (case-insensitive) - **Implementation note**: For multiple category filters, use `IN` clause on join table: `JOIN book_categories bc ON b.id = bc.book_id WHERE LOWER(bc.category) IN (:categories)` to handle OR logic efficiently
    - `Pageable` object: page 0, size 10, sort by `createdAt` descending
 5. **Service** calls `bookRepository.findAll(specification, pageable)` → returns `Page<Book>`
 6. **Service** returns `Page<Book>` to controller
@@ -124,13 +133,15 @@
 
 5. **Enum for `status`**: Type-safe, enforced at compile-time and database level. Alternative: string with validation (more error-prone).
 
-6. **Case-insensitive category matching**: Query using `LOWER(category) = LOWER(:param)` or JPA Criteria API with case-insensitive predicate. Category storage preserves original case.
+6. **Case-insensitive category matching**: Query using `LOWER(category) IN (LOWER(:param1), LOWER(:param2), ...)` for multiple category filters (OR logic). Single category uses `LOWER(category) = LOWER(:param)`. Category storage preserves original case. Database index on `LOWER(category)` ensures performance with 1000+ books.
 
 7. **DTO for paginated response**: Decouple API contract from Spring's `Page<T>` structure. Allows future changes without breaking clients.
 
 8. **`createdAt` via JPA Auditing**: Use `@CreatedDate` and `@EnableJpaAuditing` to auto-populate timestamp on insert. Alternative: manual `@PrePersist` hook (more boilerplate).
 
-9. **Backward compatibility**: `GET /books` with no params defaults to paginated response (page 0, size 20). This is a **breaking change** if US-101 clients expect all books unpaginated. Mitigation: document in migration notes, or introduce opt-in `paginated=true` query param (adds complexity).
+9. **Backward compatibility**: `GET /books` with no params defaults to paginated response (page 0, size 20). This is a **breaking change** if US-101 clients expect all books unpaginated. **Decision**: Accept breaking change and document in CHANGELOG with migration notes. Versioning (`/v2/books`) adds unnecessary complexity for a learning project.
+
+10. **Data migration via Flyway**: Use Flyway for schema versioning and data migration. Add columns with defaults, create join table, add performance index, and backfill existing records. Ensures zero-downtime upgrade path and repeatable deployments.
 
 ### Testability
 
@@ -139,15 +150,25 @@
 - **Controller layer**: Integration tests with MockMvc can verify endpoint behavior, parameter parsing, DTO mapping, and error responses.
 - **End-to-end**: Functional tests (REST Assured, Selenium) can verify combined queries, pagination metadata, and UI interactions.
 
-### Risks and Open Questions
+### Risks and Mitigations
 
-1. **Breaking change**: Paginated response format differs from US-101's flat array. If existing clients depend on `GET /books` returning `[...]` directly, they will break. Mitigation: version API (`/v2/books`) or add opt-in param.
+1. **Breaking change** ✅ **ACCEPTED**: Paginated response format differs from US-101's flat array. If existing clients depend on `GET /books` returning `[...]` directly, they will break.
+   - **Decision**: Accept breaking change; document in CHANGELOG with migration notes
+   - **Tracking**: Add CHANGELOG entry in implementation phase
    
-2. **Category query performance**: Filtering by category with case-insensitive matching on a join table may require index on `LOWER(category)`. Verify query plan and add index if needed for 1000+ books.
+2. **Category query performance** ✅ **MITIGATED**: Filtering by category with case-insensitive matching on a join table could cause performance issues with 1000+ books.
+   - **Decision**: Add database index on `LOWER(category)` in Flyway migration script
+   - **Tracking**: Included in migration script (see Database Migration section)
 
-3. **Sorting by `status` enum**: Database stores enum as string or ordinal. String sort is alphabetical (`READ`, `READING`, `UNREAD`), not logical order. If logical order matters, map enum to ordinal or define explicit `@OrderBy` with custom comparator.
+3. **Sorting by `status` enum** ✅ **ACCEPTED**: Database stores enum as string. String sort is alphabetical (`READ`, `READING`, `UNREAD`), not logical order (`UNREAD` → `READING` → `READ`).
+   - **Decision**: Accept alphabetical sort for US-103; defer custom sort order to future story if users complain
+   - **Tracking**: Document as known limitation in CHANGELOG
 
-4. **Multiple category filter semantics**: OR condition between `category` params (`?category=Fiction&category=History` → books with Fiction OR History) requires `Specification` with `OR` predicates. Ensure this is correctly implemented and tested.
+4. **Multiple category filter semantics** ✅ **CLARIFIED**: OR condition between `category` params (`?category=Fiction&category=History` → books with Fiction OR History) requires efficient query.
+   - **Decision**: Use `IN` clause on join table: `WHERE LOWER(bc.category) IN (:categories)` instead of complex `Specification` with `OR` predicates
+   - **Tracking**: Documented in Data Flow section
 
-5. **Migration**: Existing books in database (from US-101) need default `status` (`UNREAD`), empty `categories`, and backfilled `createdAt`. Database migration script or Flyway/Liquibase required.
+5. **Migration** ✅ **RESOLVED**: Existing books in database (from US-101) need default `status` (`UNREAD`), empty `categories`, and backfilled `createdAt`.
+   - **Decision**: Flyway migration script with column defaults, join table creation, index, and explicit backfill
+   - **Tracking**: See Database Migration section above
 
