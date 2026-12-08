@@ -1,22 +1,18 @@
-# Bookshelf API — Implementation Plan (P0/P1/P2)
+# Bookshelf API — Generated Implementation Plan (P0/P1/P2)�
+Branch: `codemie-latest`
+Target PR: `codemie-latest → main`
 
-Repo: `https://github.com/vaishali16jain/bookshelf-api.git` 
-Baseline branch: `codemie-latest`
-Default branch: `main` (repo setting)
-Epic (Jira): `Scrum-3 – Bookshelf`
-Created Jira stories: `SCRUM-25`, `SCRUM-26`, `SCRUM-27`, `SCRUM-28`
+# 1) Scope and Goals
 
+This document is a comprehensive, actionable plan to improve the `bookshelf-api` codebase across architecture, backend, frontend, testing, security, and dependencies.
+It is organized by priority tiers (P0/P1/P2) and implementation phases.
 
-# 1) Goals
+# 2) Baseline Analysis (What we saw and why it matters)
 
-This plan covers the identified enhancement backlog across P0/P1/P2 (tiered priority)with a focus on:
-- Stronger API contracts (DTOs + Bean Validation)
-- Correct HTTP semantics for updates (PUT over PATCH)
-- Data integrity via DB-level uniqueness + appropriate status codes
-- Deterministic, CI-friendly tests (esp. DB isolation and UI test phasing)
-- Baseline security for write operations (spring-security)
-- API documentation, pagination, observability, and CI automation (later Phases)
+### Architecture (current)
+- Spring Boot monolith with classic layering: Controller → Service → Repository → JPA Entity.
+- Hl2 database (file-based) configured in `application.properties`.
+- Simple static UI under `src/main/resources/static`.
 
-Non-goals (unless it becomes necessary to fulfill an item below):
-- Major UI redesign or complex frontend framework introduction
-- Architectural re-write (e.g. microservices)
+### Key gaps
+- Entity is used as API payload (*coupling domain to API*).
