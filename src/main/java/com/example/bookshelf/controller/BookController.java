@@ -146,6 +146,17 @@ public class BookController {
     }
 
     /**
+     * US-102: Delete a book by ID.
+     *
+     * @param id Book ID
+     */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteBook(@PathVariable String id) {
+        bookService.deleteBook(id);
+    }
+
+    /**
      * Task 4.5: Get all unique categories.
      * New GET /categories endpoint.
      *

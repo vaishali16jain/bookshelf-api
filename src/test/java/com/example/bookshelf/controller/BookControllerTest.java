@@ -3,11 +3,11 @@ package com.example.bookshelf.controller;
 import com.example.bookshelf.model.Book;
 import com.example.bookshelf.model.ReadingStatus;
 import com.example.bookshelf.repository.BookRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -437,5 +437,37 @@ class BookControllerTest {
         book.setStatus(status);
         book.setCategories(new java.util.ArrayList<>(categories));
         return bookRepository.save(book);
+    }
+
+    // ========== US-102 Tests (merged from main): delete, duplicate ==========
+
+    @Test
+    void testDeleteBook_Existing_Returns204() throws Exception {
+        Book book = createBook("Dune", "Frank Herbert", ReadingStatus.UNREAD, List.of());
+
+        mockMvc.perform(delete("/books/{id}", book.getId()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/books"))
+                .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
+    void testDeleteBook_Missing_Returns404() throws Exception {
+        mockMvc.perform(delete("/books/{id}", "missing-id"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("no book present"));
+    }
+
+    @Test
+    void testCreateBook_Duplicate_Returns400() throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("title", "Dune", "author", "Frank Herbert"));
+        mockMvc.perform(post("/books").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        String dup = objectMapper.writeValueAsString(Map.of("title", "dune", "author", "frank herbert"));
+        mockMvc.perform(post("/books").contentType(MediaType.APPLICATION_JSON).content(dup))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("record already exist"));
     }
 }

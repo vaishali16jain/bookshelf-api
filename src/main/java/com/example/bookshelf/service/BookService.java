@@ -1,5 +1,6 @@
 package com.example.bookshelf.service;
 
+import com.example.bookshelf.exception.DuplicateBookException;
 import com.example.bookshelf.model.Book;
 import com.example.bookshelf.model.ReadingStatus;
 import com.example.bookshelf.repository.BookRepository;
@@ -136,6 +137,11 @@ public class BookService {
         validateTitle(title);
         validateAuthor(author);
 
+        // US-102: reject duplicates (same title + author, case-insensitive)
+        if (bookRepository.existsByTitleIgnoreCaseAndAuthorIgnoreCase(title, author)) {
+            throw new DuplicateBookException();
+        }
+
         // Apply defaults
         ReadingStatus bookStatus = (status != null) ? status : ReadingStatus.UNREAD;
         List<String> bookCategories = (categories != null) ? new java.util.ArrayList<>(categories) : new java.util.ArrayList<>();
@@ -149,6 +155,19 @@ public class BookService {
         book.setCategories(bookCategories);
 
         return bookRepository.save(book);
+    }
+
+    /**
+     * Delete a book by ID.
+     * US-102: For DELETE /books/{id} endpoint.
+     *
+     * @param id Book ID
+     * @throws IllegalArgumentException if book not found
+     */
+    public void deleteBook(String id) {
+        Book book = bookRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("no book present"));
+        bookRepository.delete(book);
     }
 
     /**

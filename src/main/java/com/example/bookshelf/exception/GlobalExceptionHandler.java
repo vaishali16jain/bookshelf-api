@@ -23,6 +23,14 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", "please check the request payload"));
     }
 
+    /** US-102: duplicate book (same title + author) returns 400 "record already exist". */
+    @ExceptionHandler(DuplicateBookException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicate(DuplicateBookException ex) {
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
     /**
      * Task 5.1: Handle IllegalArgumentException (enum parsing, validation failures).
      * Returns exact error message per requirements.

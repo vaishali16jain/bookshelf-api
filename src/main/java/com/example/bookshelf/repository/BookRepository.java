@@ -15,6 +15,9 @@ import java.util.List;
 @Repository
 public interface BookRepository extends JpaRepository<Book, String>, JpaSpecificationExecutor<Book> {
 
+    /** US-102: duplicate detection on create (title + author, case-insensitive). */
+    boolean existsByTitleIgnoreCaseAndAuthorIgnoreCase(String title, String author);
+
     /**
      * Find all distinct categories across all books, sorted alphabetically (case-insensitive).
      *
