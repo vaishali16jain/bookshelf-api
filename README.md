@@ -98,9 +98,12 @@ mvn test
 # Specific test class
 mvn test -Dtest=BookControllerTest
 mvn test -Dtest=BookServiceTest
+
+# Functional/automation tests only (REST Assured + Selenium, TestNG)
+mvn test -Dtest=BookApiFunctionalTest
 ```
 
-**Test Coverage:** 55 tests covering all endpoints, business logic, validation, and error handling.
+**Test Coverage:** 65 tests (58 JUnit + 7 TestNG functional) covering all endpoints, business logic, validation, and error handling.
 
 ## API Endpoints
 
@@ -112,6 +115,7 @@ mvn test -Dtest=BookServiceTest
 | `POST` | `/books` | Create a new book | - |
 | `PUT` | `/books/{id}` | Update book details | - |
 | `PATCH` | `/books/{id}/status` | Update only status | - |
+| `DELETE` | `/books/{id}` | Delete a book (204, or 404 if missing) | - |
 
 ### Categories
 
@@ -133,38 +137,25 @@ bookshelf-api/
 │   ├── repository/     # Data access (JPA)
 │   ├── model/          # Entity classes (Book, ReadingStatus)
 │   ├── dto/            # Response DTOs (BookResponse, PagedResponse)
-│   └── exception/      # Global exception handling
+│   └── exception/      # Global exception handling (incl. DuplicateBookException)
 ├── src/main/resources/
 │   ├── db/migration/   # Flyway database migrations
 │   ├── static/         # UI assets
 │   └── application.properties
-├── src/test/java/      # 55 comprehensive tests
+├── src/test/java/      # unit, integration and functional tests
 ├── docs/               # Architecture, requirements, design docs
 └── pom.xml             # Maven dependencies
 ```
 
 ## Technology Stack
 
-- **Framework**: Spring Boot 3.3.0
+- **Framework**: Spring Boot 4.0.8
 - **Language**: Java 17
 - **Database**: H2 (file-based, embedded)
 - **Migrations**: Flyway
-- **Testing**: JUnit 5, Spring MockMvc
+- **Testing**: JUnit 5, Spring MockMvc, TestNG, REST Assured, Selenium
 - **Build**: Maven
 
-
-## Run the tests
-
-```bash
-# All tests (unit + integration + functional/UI)
-mvn test
-
-# Integration tests only (BookControllerTest, MockMvc)
-mvn test -Dtest=BookControllerTest
-
-# Functional/automation tests only (BookApiFunctionalTest, REST Assured + Selenium, TestNG)
-mvn test -Dtest=BookApiFunctionalTest
-```
 
 ## What's already here
 - `src/` — the prototype implementation of US-101 (intentionally minimal,

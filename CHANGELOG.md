@@ -189,15 +189,7 @@ All features have been verified through:
 
 ---
 
-## [US-101] - 2026-11-XX - Initial Release
-
-### Added
-- Basic Book API with `GET /books` and `POST /books` endpoints
-- H2 file-based database for local persistence
-- Simple book model with `title` and `author` fields
-- Basic web UI for listing and creating books
-
-## [Unreleased] — US-102: Filter, update, and delete books
+## [US-102] - Filter, update, and delete books
 
 ### Added
 
@@ -222,3 +214,13 @@ All features have been verified through:
 - Current Step 7 runs passed: 16 service tests, 24 controller tests, 7 functional tests, and the full 40 JUnit + 7 TestNG suite; all reported 0 failures, 0 errors, and 0 skipped.
 - Packaged API smoke passed (GET 200, POST 201, GET created record, DELETE 204, cleanup GET 200); compiler release is 17.
 - Fresh OSV audit queried all 176 resolved project dependency coordinates (75 production, 101 test) and returned 0 matching coordinates, 0 advisory records, and 0 unique advisory IDs. Maven build plugins, alternate profiles, and platform-specific graphs were outside audit scope.
+
+---
+
+## [US-101] - 2026-11-XX - Initial Release
+
+### Added
+- Basic Book API with `GET /books` and `POST /books` endpoints
+- H2 file-based database for local persistence
+- Simple book model with `title` and `author` fields
+- Basic web UI for listing and creating books
