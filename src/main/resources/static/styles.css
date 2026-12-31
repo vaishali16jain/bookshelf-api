@@ -50,8 +50,15 @@ form button span { float: right; font-size: 1.3rem; line-height: 0.7; }
 .bookshelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; padding-top: 22px; }
 .book { min-height: 150px; padding: 20px; background: #e8f0e8; border-left: 4px solid var(--teal); animation: appear 300ms ease both; }
 .book:nth-child(2n) { background: #f9e9df; border-left-color: var(--coral); }
-.book-title { margin-bottom: 12px; font-size: 1.3rem; line-height: 1.08; }
-.book-author { margin: 0; color: var(--muted); font: 0.85rem/1.4 "Trebuchet MS", sans-serif; }
+.book-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+.book-title { margin: 0; font-size: 1.3rem; line-height: 1.08; }
+.book-author { margin: 0 0 8px; color: var(--muted); font: 0.85rem/1.4 "Trebuchet MS", sans-serif; }
+.status-badge { display: inline-block; padding: 3px 8px; font: 700 0.65rem "Trebuchet MS", sans-serif; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.status-unread { background: #e3e3e3; color: #666; }
+.status-reading { background: #fff3cd; color: #856404; }
+.status-read { background: #d4edda; color: #155724; }
+.book-categories { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 0; }
+.category-tag { display: inline-block; padding: 3px 8px; background: rgba(23, 107, 105, 0.1); color: var(--teal-dark); font: 0.7rem "Trebuchet MS", sans-serif; border-radius: 3px; }
 .loading, .empty { grid-column: 1 / -1; padding: 42px 10px; color: var(--muted); text-align: center; font-style: italic; }
 .error { color: #a63b2d; font-family: "Trebuchet MS", sans-serif; }
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }

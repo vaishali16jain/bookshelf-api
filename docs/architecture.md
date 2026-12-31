@@ -1,183 +1,181 @@
-# Architecture
 
-## US-101 — Add and view books
+# Architecture
 
 - Framework: Spring Boot with `spring-boot-starter-web`
 - Persistence: Spring Data JPA with an embedded file-based H2 database
 - Storage location: `./data/bookshelf`
 - Endpoints: `GET /books`, `POST /books`
-- Components:
-  - `BookController` — handles HTTP request/response for both endpoints.
-  - `BookRepository` (`JpaRepository<Book, String>`) — persistence, declared
-    inline in the controller file.
-  - `Book` — JPA entity (`id`, `title`, `author`).
 
-## US-102 — Filter, update, and delete books
+## US-103 — Enhanced bookshelf with status, sorting, pagination, and categories
 
-Requirements source: `docs/requirements.md` § US-102.
+### Affected Components
 
-### Why the existing structure needs to change
+**Book Entity (`model/Book.java`)**
+- Add `status` field: enum (`ReadingStatus.UNREAD`, `ReadingStatus.READING`, `ReadingStatus.READ`)
+- Add `categories` field: `@ElementCollection` with `List<String>` or `Set<String>` mapped to a join table
+- Add `createdAt` field: `LocalDateTime` with `@CreatedDate` annotation (requires `@EnableJpaAuditing`)
+- Enum definition: new `model/ReadingStatus.java` enum with `UNREAD`, `READING`, `READ` values
 
-`BookController` currently talks to `BookRepository` directly and has no
-validation or error-handling layer. US-102 adds business rules (required
-fields, 255-char max, duplicate detection, not-found handling) that don't
-belong in the HTTP layer — they need to be testable in isolation and reused
-across `POST`, `PUT`, and `DELETE`. This calls for a service layer and a
-centralized exception handler; it does not warrant a new microservice, a
-new datastore, or a messaging layer.
+**Repository Layer (`repository/BookRepository.java`)**
+- Extend existing interface to support Spring Data JPA's `Pageable` parameter
+- Add query methods or specifications for filtering by:
+  - `status` (exact match)
+  - `category` (case-insensitive membership check in the categories collection)
+  - Combined filters with existing `title` and `author` filters
+- Leverage Spring Data JPA's `Specification` API or derived query methods for dynamic filtering
+- Repository methods return `Page<Book>` instead of `List<Book>` for paginated results
 
-### US-102 design details
+**Service Layer (`service/BookService.java` - new or enhanced)**
+- Encapsulate business logic for:
+  - **Filtering**: Build dynamic queries combining `title`, `author`, `status`, and `category` filters
+  - **Sorting**: Map `sortBy` parameter to entity fields; default to `title` ascending
+  - **Pagination**: Construct `Pageable` object from `page`, `size`, `sortBy`, `order` parameters with validation (clamp size to max 100, treat negative page as 0)
+  - **Status updates**: Validate status enum values (case-insensitive parsing via `ReadingStatus.valueOf(value.toUpperCase())`)
+  - **Category validation**: Ensure each category is 1-50 chars, non-blank (validation happens in service layer before persistence)
+  - **Get unique categories**: Query distinct categories across all books, sorted alphabetically (case-insensitive)
+- If service layer does not exist yet, introduce it here to keep controller thin and logic testable
+- **Validation strategy**: HTTP request DTOs use Jakarta Bean Validation through `@Valid` for request-shape constraints (required title/author, status values, and category elements). `BookService` retains defensive business validation for calls outside the HTTP boundary. The controller maps valid status strings case-insensitively before calling the service.
 
-- **`BookController`** (existing, extended)
+**Controller Layer (`controller/BookController.java`)**
+- Modify `GET /books` signature:
+  - Accept query params: `title`, `author`, `status`, `category` (repeatable), `sortBy`, `order`, `page`, `size`
+  - Delegate filtering/sorting/pagination to service layer
+  - Return `PagedResponse` DTO instead of `List<Book>`
+- Add `PUT /books/{id}` endpoint (if not present) to accept `author`, `status`, `categories` updates
+- Add `PATCH /books/{id}/status` endpoint to update only `status` field
+- Add `GET /categories` endpoint returning `List<String>` of unique categories
+- Modify `POST /books` to accept optional `status` and `categories` fields in request body
+- Validation: bind request bodies to dedicated DTOs and use `@Valid` with Jakarta Bean Validation; preserve the existing JSON fields and response contract
 
-  - Adds `PUT /books/{id}`, `DELETE /books/{id}`.
-  - Adds optional `title`/`author` query params on the existing `GET /books`.
-  - Delegates all validation and persistence decisions to `BookService`;
-    contains no business logic itself.
-  - `PUT /books/{id}` accepts a `Book` body but only reads its `author`
-    field — any `title` present in the body is ignored, since title is not
-    editable via this endpoint (design review #1).
+**Response DTOs (new `dto/` package or inline)**
+- `PagedResponse<T>`: wraps `content`, `page`, `size`, `totalElements`, `totalPages`
+  - Maps from Spring's `Page<Book>` returned by repository
+  - Can be generic or specific (`BookPageResponse`)
+- `BookResponse`: includes all fields (`id`, `title`, `author`, `status`, `categories`, `createdAt`)
 
-- **`BookService`** (new)
-  - `create(title, author)` — validates required fields and max length
-    (255) via `validateField`, checks for a case-insensitive duplicate on
-    `title` + `author`, then saves.
-  - `findAll(titleFilter, authorFilter)` — builds the filtered query.
-    A blank/empty `titleFilter` or `authorFilter` is treated the same as
-    an absent one (no filter applied for that field), so `?title=` never
-    matches on an empty string (design review #4).
-  - `updateAuthor(id, author)` — validates the new `author` via
-    `validateField` before resolving the existing book or throwing not-found,
-    then updates and saves. Ignores any `title` on the incoming body. If both
-    author validation and ID lookup fail, validation takes precedence and the
-    response is `400 Bad Request` with `"please check the request payload"`
-    (approved design decision; see `docs/design-review.md`).
-  - `delete(id)` — loads the existing book or throws not-found, then
-    deletes.
-  - `validateField(value)` (private helper) — the single shared
-    check for "required, max 255 chars", used by both `create` and
-    `updateAuthor` so the two paths can't drift (design review #5).
-  - This is the single place validation/duplicate/not-found rules live, so
-    each rule can be unit-tested without HTTP.
+**Exception Handling (`exception/GlobalExceptionHandler.java`)**
+- Handle invalid enum values (e.g., `IllegalArgumentException` from enum parsing) → `400 Bad Request` with message `"please check the request payload"` (exact match per requirements)
+- Handle invalid category validation (via custom `InvalidBookException`) → `400 Bad Request` with message `"please check the request payload"`
+- Existing handlers for `404 Not Found` remain unchanged (message: `"no book present"`)
 
-- **`BookRepository`** (existing interface, extended; moved to its own
-  file out of `BookController.java`)
-  - Adds derived query methods:
-    `existsByTitleIgnoreCaseAndAuthorIgnoreCase`,
-    `findByTitleContainingIgnoreCaseAndAuthorContainingIgnoreCase`,
-    `findByTitleContainingIgnoreCase`,
-    `findByAuthorContainingIgnoreCase`.
+**Configuration**
+- Enable JPA Auditing: add `@EnableJpaAuditing` to main application class or configuration class to auto-populate `createdAt`
 
-- **`BookNotFoundException`, `InvalidBookException`, `DuplicateBookException`**
-  (new, unchecked exceptions) — raised by `BookService`, carry the exact
-  message text required by `docs/requirements.md`
-  (`"no book present"`, `"please check the request payload"`,
-  `"record already exist"`).
+**Database Migration (`src/main/resources/db/migration/V2__add_us103_fields.sql` - Flyway)**
+- Add `status` column to `book` table: `VARCHAR(10) NOT NULL DEFAULT 'UNREAD'`
+- Add `created_at` column to `book` table: `TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
+- Create `book_categories` join table: `book_id BIGINT`, `category VARCHAR(50)`, foreign key to `book(id)`
+- Add index on `book_categories.category` for case-insensitive filtering performance: `CREATE INDEX idx_book_categories_lower_category ON book_categories(LOWER(category))`
+- Backfill existing books: set `status = 'UNREAD'` and `created_at = CURRENT_TIMESTAMP` for all existing records (defaults handle new inserts, but explicit backfill ensures consistency)
+- **Migration tool**: Use Flyway (add `spring-boot-starter-flyway` dependency to `pom.xml`)
 
-- **`GlobalExceptionHandler`** (new, `@RestControllerAdvice`)
-  - Maps `BookNotFoundException` → `404`, `InvalidBookException` → `400`,
-    `DuplicateBookException` → `400`.
-  - Maps Spring's `HttpMessageNotReadableException` → `400` with
-    `"please check the request payload"`, preserving the same contract for
-    malformed or unreadable JSON that cannot reach `BookService` validation.
-  - Returns a small JSON body, e.g. `{"message": "no book present"}`, via a
-    new `ErrorResponse` record — keeps error shape consistent across all
-    endpoints instead of each controller method building its own response.
-  - `message` is the one documented response key for errors (design
-    review #6); there is no separate `error` field.
+### Data Flow
 
-### US-102 operational flow
+**Example: `GET /books?author=Herbert&status=READ&category=Fiction&sortBy=createdAt&order=desc&page=0&size=10`**
 
-- **Create**: validate the required fields and lengths, check for a
-  case-insensitive title-and-author duplicate, then save. The exception
-  handler maps invalid and duplicate outcomes to their specified `400`
-  responses.
-- **Filter**: pass optional title and author parameters to the service, which
-  selects a repository query; return matching books as a JSON array, including
-  `[]` when none match.
-- **Update**: validate the requested author before resolving the book by ID,
-  update only the author, then save. Invalid-payload and not-found outcomes use
-  their specified responses. If both conditions apply, author validation
-  takes precedence and returns `400 Bad Request` with
-  `"please check the request payload"` (approved design decision).
-- **Delete**: resolve the book by ID, delete it, and return `204`; a missing
-  book uses the specified not-found response.
+1. **Controller** receives request, extracts query params (`author`, `status`, `category`, `sortBy`, `order`, `page`, `size`)
+2. **Controller** validates and parses:
+   - `status` → `ReadingStatus` enum (case-insensitive)
+   - `sortBy`, `order` → validated against allowed values
+   - `page`, `size` → clamped/defaulted as per requirements
+3. **Controller** calls `bookService.findBooks(filters, pageable)`
+4. **Service** constructs:
+   - `Specification<Book>` or dynamic query combining:
+     - `author` contains "Herbert" (case-insensitive)
+     - `status` equals `READ`
+     - `categories` contains "Fiction" (case-insensitive) - **Implementation note**: For multiple category filters, use `IN` clause on join table: `JOIN book_categories bc ON b.id = bc.book_id WHERE LOWER(bc.category) IN (:categories)` to handle OR logic efficiently
+   - `Pageable` object: page 0, size 10, sort by `createdAt` descending
+5. **Service** calls `bookRepository.findAll(specification, pageable)` → returns `Page<Book>`
+6. **Service** returns `Page<Book>` to controller
+7. **Controller** maps `Page<Book>` → `PagedResponse<BookResponse>` DTO
+8. **Controller** responds `200 OK` with JSON body containing `content`, `page`, `size`, `totalElements`, `totalPages`
 
-No changes to the storage technology, endpoint base path, or deployment
-model are needed for US-102.
+**Example: `PATCH /books/{id}/status` with `{"status": "READ"}`**
 
-### Design review
+1. **Controller** receives request, extracts `{id}` and request body
+2. **Controller** validates `status` value (enum, case-insensitive) → parse to `ReadingStatus.READ`
+3. **Controller** calls `bookService.updateStatus(id, status)`
+4. **Service** fetches book by `id` from repository
+   - If not found → throw `BookNotFoundException` → `404 Not Found`
+5. **Service** updates `book.setStatus(status)` and saves via repository
+6. **Service** returns updated `Book` entity
+7. **Controller** maps `Book` → `BookResponse` DTO
+8. **Controller** responds `200 OK` with updated book JSON
 
-See `docs/design-review.md` (2026-09-22) for the full list of risks
-considered. `Book` continues to be used directly as the request/response
-body (no separate DTO) and the check-then-save duplicate check is not
-atomic — both accepted as reasonable for this single-user prototype.
+**Example: `GET /categories`**
 
-Requirements source: `docs/requirements.md` § US-102.
+1. **Controller** receives request (no params)
+2. **Controller** calls `bookService.getAllCategories()`
+3. **Service** queries repository for distinct categories across all books (custom query: `SELECT DISTINCT category FROM book_categories ORDER BY LOWER(category)` or via JPA Criteria API)
+4. **Service** returns `List<String>` of unique categories, sorted case-insensitively
+5. **Controller** responds `200 OK` with JSON array `["Fiction", "History", "Science"]`
 
-### US-102 Step 2 traceability notes
+### Component Responsibilities
 
-- **`BookController`** — retain the existing `GET /books` and `POST /books`
-  routes; accept optional title and author filters on GET and add
-  `PUT /books/{id}` and `DELETE /books/{id}`. Keep HTTP binding and response
-  handling here, delegating business rules to `BookService`.
-- **`BookService`** — own case-insensitive partial filtering, create-field
-  validation, duplicate detection, author update, and not-found decisions.
-  Validate `title` and `author` as required, nonblank values of at most 255
-  characters on create; validate the update's author with the same limits.
-  Use one shared field-validation rule where practical.
-- **`BookRepository`** — preserve the existing persistence boundary and add
-  or use query operations for case-insensitive contains matching, combined
-  with AND when both filters are supplied, and case-insensitive duplicate
-  lookup on title and author. Keep the existing embedded database and
-  single-user deployment model.
-- **Exception handling** — translate not-found and invalid/duplicate outcomes
-  into the specified HTTP statuses and message text. The requirements do
-  not prescribe an error JSON object shape; the 2026-09-22 review retains
-  `{"message": "..."}` as a design decision.
+- **Book entity**: Data model with JPA annotations; no business logic
+- **ReadingStatus enum**: Defines allowed status values
+- **BookRepository**: Data access; leverages Spring Data JPA for query generation and pagination
+- **BookService** (new or enhanced): Business logic for filtering, sorting, pagination, validation, and category aggregation. Keeps controller thin and logic testable in isolation.
+- **BookController**: HTTP request/response handling; delegates to service; maps entities to DTOs
+- **PagedResponse DTO**: Encapsulates paginated response format
+- **BookResponse DTO**: Serializes book entity with all fields for API consumers
+- **GlobalExceptionHandler**: Centralized error handling for validation failures and not-found cases
 
-### Acceptance-criteria flow
+### Design Decisions
 
-- **Filter**: `GET /books` binds optional query parameters, delegates to the
-  service, and returns the matching books as JSON. No parameters returns all
-  books; supplied title/author filters use case-insensitive partial matching,
-  and both filters are combined with AND. No matches returns `200` and `[]`.
-- **Update**: `PUT /books/{id}` passes the identifier and requested author to
-  the service. The service validates the author and resolves the book, updates
-  only its author, and returns the updated book with `200`; absent identifiers
-  map to `404` with `"no book present"`. If both the ID and author are
-  invalid, author validation takes precedence and returns `400 Bad Request`
-  with `"please check the request payload"` (approved design decision).
-- **Delete**: `DELETE /books/{id}` asks the service to find and delete the
-  book; success returns `204`, and an absent identifier maps to `404` with
-  `"no book present"`.
-- **Create validation extension**: existing `POST /books` validation rejects
-  missing, blank, or over-255-character title/author values with `400` and
-  `"please check the request payload"`; a case-insensitive title-and-author
-  duplicate returns `400` and `"record already exist"`.
+1. **Service layer introduction**: If not present, introduce `BookService` to encapsulate filtering, sorting, pagination, and validation logic. This keeps `BookController` focused on HTTP concerns and makes business logic unit-testable without Spring context.
 
-### Step 3 review status
+2. **Pagination via Spring Data JPA `Pageable`**: Leverage built-in `Pageable` abstraction instead of manual offset/limit logic. Repository methods return `Page<Book>`, which includes pagination metadata.
 
-The 2026-09-22 review already recorded decisions for the items below. They
-remain design choices, not additional requirements, and are retained for this
-proposal: ignore any `title` in a PUT body; treat blank filters as absent; use
-`{"message": "..."}` for error responses; and map malformed/unreadable JSON
-to the invalid-payload response. See `docs/design-review.md` for the dated
-decision history.
+3. **Dynamic filtering via Specifications**: Use Spring Data JPA `Specification` to build dynamic queries combining multiple optional filters. Alternative: derived query methods for each filter combination (not scalable with 4+ filter dimensions).
 
-The combined PUT error case is resolved by an approved design decision: when
-the ID is nonexistent and the author is invalid, author validation occurs
-before ID lookup, so the response is `400 Bad Request` with
-`"please check the request payload"`. This precedence is a design decision,
-not an addition to `docs/requirements.md`; see `docs/design-review.md`.
+4. **Categories as `@ElementCollection`**: Store categories in a separate join table (`book_categories`) managed by JPA. Alternative: JSON column or delimited string in `categories` field (less queryable, not normalized).
 
-### Testability and risks
+5. **Enum for `status`**: Type-safe, enforced at compile-time and database level. Alternative: string with validation (more error-prone).
 
-Keep matching, validation, duplicate checks, and update/delete decisions in
-`BookService` so they can be tested independently of HTTP. Controller-level
-tests should verify route statuses, JSON results, required error messages,
-and retained design decisions, including that the combined PUT error case
-returns `400 Bad Request` with `"please check the request payload"`.
-Repository tests or focused service tests should cover case-insensitive
-partial matching and AND combination. No persistence or deployment change is
-required.
+6. **Case-insensitive category matching**: Query using `LOWER(category) IN (LOWER(:param1), LOWER(:param2), ...)` for multiple category filters (OR logic). Single category uses `LOWER(category) = LOWER(:param)`. Category storage preserves original case. Database index on `LOWER(category)` ensures performance with 1000+ books.
+
+7. **DTO for paginated response**: Decouple API contract from Spring's `Page<T>` structure. Allows future changes without breaking clients.
+
+8. **`createdAt` via JPA Auditing**: Use `@CreatedDate` and `@EnableJpaAuditing` to auto-populate timestamp on insert. Alternative: manual `@PrePersist` hook (more boilerplate).
+
+9. **Backward compatibility**: `GET /books` with no params defaults to paginated response (page 0, size 20). This is a **breaking change** if US-101 clients expect all books unpaginated. **Decision**: Accept breaking change and document in CHANGELOG with migration notes. Versioning (`/v2/books`) adds unnecessary complexity for a learning project.
+
+10. **Data migration via Flyway**: Use Flyway for schema versioning and data migration. Add columns with defaults, create join table, add performance index, and backfill existing records. Ensures zero-downtime upgrade path and repeatable deployments.
+
+### Testability
+
+- **Service layer**: Unit tests with mocked repository can verify filtering logic, pagination construction, validation rules, and category aggregation without database or HTTP context.
+- **Repository layer**: Integration tests with in-memory H2 can verify query correctness, case-insensitive matching, and pagination accuracy.
+- **Controller layer**: Integration tests with MockMvc can verify endpoint behavior, parameter parsing, DTO mapping, and error responses.
+- **End-to-end**: Functional tests (REST Assured, Selenium) can verify combined queries, pagination metadata, and UI interactions.
+
+### Risks and Mitigations
+
+1. **Breaking change** ✅ **ACCEPTED**: Paginated response format differs from US-101's flat array. If existing clients depend on `GET /books` returning `[...]` directly, they will break.
+   - **Decision**: Accept breaking change; document in CHANGELOG with migration notes
+   - **Tracking**: Add CHANGELOG entry in implementation phase
+   
+2. **Category query performance** ✅ **MITIGATED**: Filtering by category with case-insensitive matching on a join table could cause performance issues with 1000+ books.
+   - **Decision**: Add database index on `LOWER(category)` in Flyway migration script
+   - **Tracking**: Included in migration script (see Database Migration section)
+
+3. **Sorting by `status` enum** ✅ **ACCEPTED**: Database stores enum as string. String sort is alphabetical (`READ`, `READING`, `UNREAD`), not logical order (`UNREAD` → `READING` → `READ`).
+   - **Decision**: Accept alphabetical sort for US-103; defer custom sort order to future story if users complain
+   - **Tracking**: Document as known limitation in CHANGELOG
+
+4. **Multiple category filter semantics** ✅ **CLARIFIED**: OR condition between `category` params (`?category=Fiction&category=History` → books with Fiction OR History) requires efficient query.
+   - **Decision**: Use `IN` clause on join table: `WHERE LOWER(bc.category) IN (:categories)` instead of complex `Specification` with `OR` predicates
+   - **Tracking**: Documented in Data Flow section
+
+5. **Migration** ✅ **RESOLVED**: Existing books in database (from US-101) need default `status` (`UNREAD`), empty `categories`, and backfilled `createdAt`.
+   - **Decision**: Flyway migration script with column defaults, join table creation, index, and explicit backfill
+   - **Tracking**: See Database Migration section above
+
+## Request DTO and Validation Amendment
+
+- `POST /books`, `PUT /books/{id}`, and `PATCH /books/{id}/status` bind to dedicated request DTOs rather than untyped maps.
+- Jakarta Bean Validation checks title/author lengths and required text on create, optional update text when present, allowed case-insensitive status strings, and each category element (non-blank, at most 50 characters).
+- Invalid DTOs and malformed JSON retain the established `400 Bad Request` body: `{"message":"please check the request payload"}`.
+- DTO conversion does not change endpoint paths, request field names, response DTOs, or `GET /books` pagination/metadata. `BookResponse` continues to include `id`, `title`, `author`, `status`, `categories`, and `createdAt`.
+- `BookService` validation remains as a guard for non-HTTP callers; request validation is performed at the controller boundary.

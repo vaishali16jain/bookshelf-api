@@ -1,55 +1,203 @@
 # Design Review
 
-## 2026-09-22 — SCRUM-2 / US-102 (Filter, update, and delete books)
+## US-103 — Enhanced bookshelf with status, sorting, pagination, and categories
 
-Reviewed: `docs/architecture.md` § US-102, against `docs/requirements.md` § US-102.
+**Review Date:** 2026-11-27  
+**Reviewer Role:** Senior Reviewer (Design Review Mode)  
+**Reviewed Artifact:** `docs/architecture.md` (US-103 section)  
+**Requirements Reference:** `docs/requirements.md` (US-103)
 
-| #   | Risk / gap found                                                                                                                                                                                                                                                                                                          | Decision                                                                                                                                                                                                       | Tracked in                                                                    |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 1   | `PUT /books/{id}` request body shape is undefined: since `Book` (the JPA entity) doubles as the request/response DTO, it's unclear whether a `title` sent in the body is silently ignored, overwrites the field, or causes a validation error — requirements say title must not change.                                   | **Fixed** — `BookController`/`BookService` contract now explicitly states any `title` in the `PUT` body is ignored; only `author` is read.                                                                     | `architecture.md` § Components → `BookController`, `BookService.updateAuthor` |
-| 2   | Reusing the `Book` JPA entity directly as the web request/response body (no separate DTO) couples the persistence model to the API contract — e.g. a client could send an `id` in the `POST` body (harmless today since `id` is server-generated, but a latent risk if the entity gains sensitive/internal fields later). | **Accepted** — matches the existing US-101 pattern; introducing a DTO layer is out of scope for this prototype. Revisit if the entity grows fields that shouldn't be client-writable.                          | Noted here only; no code change                                               |
-| 3   | Duplicate check (`existsByTitleIgnoreCaseAndAuthorIgnoreCase`) then `save()` is a check-then-act — two concurrent `POST /books` requests with the same title/author could both pass the check and create duplicates.                                                                                                      | **Accepted (deferred)** — non-functional requirements state single-user access is sufficient for this prototype, so concurrent writes are out of scope. Flag for follow-up if multi-user access is ever added. | `docs/requirements.md` non-functional requirements (single-user)              |
-| 4   | Filter query params (`?title=`, `?author=`) don't define behavior for an explicitly empty string (e.g. `?title=`) vs. the param being absent — could be read as "match books with empty title" instead of "no filter".                                                                                                    | **Fixed** — `BookService.findAll` now treats a blank/empty query param the same as an absent one (no filter applied for that field).                                                                           | `architecture.md` § `BookService.findAll`                                     |
-| 5   | Validation rules (required, max length 255) are needed in both `create` and `updateAuthor`; without a single shared check, the two paths could drift (e.g. one enforces 255, the other doesn't).                                                                                                                          | **Fixed** — both paths now call one private `BookService.validateField(value)` helper, avoiding duplicated logic.                                                                                              | `architecture.md` § `BookService`                                             |
-| 6   | Error response JSON shape (`{"message": "..."}`) isn't specified in `docs/requirements.md`, only the message text is. Any consumer (or automated test) expecting a different key (e.g. `error`) would break.                                                                                                              | **Accepted** — `message` is adopted as the single documented contract; called out explicitly in `architecture.md` so it's the source of truth.                                                                 | `architecture.md` § `GlobalExceptionHandler`                                  |
-| 7   | Malformed or unreadable JSON is rejected by Spring before `BookService` validation, so without explicit handling it could return a framework-default error instead of the required invalid-payload message.                                                                                                               | **Fixed** — `GlobalExceptionHandler` maps `HttpMessageNotReadableException` to `400 Bad Request` with `{"message":"please check the request payload"}`.                                                        | `architecture.md` § `GlobalExceptionHandler`                                  |
+### Review Summary
 
-### Outcome
+The architecture design for US-103 was reviewed against requirements to identify single points of failure, missing error handling, unvalidated inputs, untestable components, and requirement gaps. The review identified 8 risks ranging from CRITICAL to LOW severity. All critical and high-severity risks have been addressed through architecture updates.
 
-No single point of failure, untestable component, unvalidated input, missing
-error handling, or missing requirement coverage remains. Seven items were
-reviewed; four are fixed in the architecture (#1, #4, #5, #7), and three
-are accepted or deferred with reasoning recorded above (#2, #3, #6). The
-design is ready for Step 4 implementation planning after human approval.
+### Requirements Coverage
 
-## 2026-10-08 — SCRUM-2 / US-102 (Filter, update, and delete books)
+✅ **All requirements covered** in architecture:
+- Reading status tracking (enum, default, validation, endpoints, filters)
+- Sorting (parameters, fields, defaults, combinations)
+- Pagination (parameters, metadata, clamping, response format)
+- Categories (storage, validation, filtering, endpoint)
+- Timestamps (auto-generation, immutability)
+- Backward compatibility and combined queries
 
-Reviewed the current `docs/architecture.md` and the 2026-09-22 US-102 review
-history against `docs/requirements.md` § US-102 only.
+### Findings
 
-| #   | Risk / gap found                                                                                                                                                                                                                                                                                                                                                                    | Decision                                                                                                                                                                           | Tracked in                                                                                           |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 1   | The architecture traces the filter, update, delete, and create-validation acceptance criteria, including matching semantics, statuses, messages, and persistence continuity. Its service, repository, and exception-handler boundaries support focused service and HTTP tests.                                                                                                      | **Accepted** — coverage and testability are adequate for planning, subject to the unresolved precedence item below.                                                                | `architecture.md` § US-102 design details, Step 2 traceability notes, and Testability and risks      |
-| 2   | The architecture contains duplicate US-102 design sections, and the first data-flow subsection is orphaned/garbled: unlabeled fragments and arrows do not identify their operation. This obscures how detailed design relates to Step 2 traceability.                                                                                                                               | **Fixed** — distinguish the sections by purpose and replace the broken flow with labeled operations, preserving the existing design and Step 2 notes.                              | `architecture.md` § US-102 operational flow, Step 2 traceability notes, and Acceptance-criteria flow |
-| 3   | The 2026-09-22 history records choices not prescribed by requirements: ignore PUT `title`, treat blank filters as absent, use an error JSON `message` key, map malformed/unreadable JSON to the invalid-payload response, reuse `Book` as the API body, and accept non-atomic duplicate detection for the single-user prototype. Later Step 2 notes reopened some of these choices. | **Accepted** — retain the documented choices as design decisions, not requirements; reconcile the stale open-question list without changing the approved history.                  | `architecture.md` § Step 3 review status; prior decisions in this document's 2026-09-22 section      |
-| 4   | The requirements specify `404` for an absent ID and `400` for an invalid author independently, but do not specify precedence when a PUT has both conditions.                                                                                                                                                                                                                        | **Approved design decision** — an invalid author takes precedence because `BookService.updateAuthor` validates the author before looking up the ID; return `400 Bad Request` with `"please check the request payload"`. This does not add a requirement. | This review's approval update; `architecture.md` § US-102 design details and Step 3 review status    |
-| 5   | Error statuses and message text are specified, but the error JSON object shape is not. The prior review adopted `{"message": "..."}`; malformed/unreadable JSON was also assigned the invalid-payload response.                                                                                                                                                                     | **Accepted** — retain these as API design decisions, not requirement text. The architecture maps each specified exception and malformed-body case to the specified status/message. | `architecture.md` § `GlobalExceptionHandler` and Step 3 review status                                |
-| 6   | The architecture calls for service-level tests of matching, validation, duplicate detection, and update/delete outcomes, plus controller tests for routes and response contracts. The combined PUT error case needs an explicit expected result.                                                                                                                                       | **Accepted** — cover each specified error case and assert that the combined PUT case returns `400 Bad Request` with `"please check the request payload"`.                            | `architecture.md` § Testability and risks; Step 4 plan                                               |
+#### 1. Data Migration Strategy (CRITICAL) → **FIXED**
 
-### Approval update — 2026-10-08
+**Risk Found:** Existing books from US-101 would fail constraints when new non-nullable fields (`status`, `createdAt`) are added. Application would not start or existing data would become inaccessible.
 
-The user approved `400 Bad Request` precedence for a PUT with both a
-nonexistent ID and an invalid author. `BookService.updateAuthor` validates the
-author before looking up the ID, so the response is `400 Bad Request` with
-`"please check the request payload"`. This is an approved design decision,
-not a new requirement. It supersedes the deferred status recorded in finding
-#4; the earlier review history above is retained.
+**Decision:** FIXED — Added Flyway migration strategy to architecture.
 
-### Outcome
+**Resolution:**
+- Migration script specified: `V2__add_us103_fields.sql`
+- Add columns with defaults: `status VARCHAR(10) NOT NULL DEFAULT 'UNREAD'`, `created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP`
+- Create `book_categories` join table with foreign key
+- Explicit backfill for existing records
+- Add `spring-boot-starter-flyway` dependency
 
-US-102 is traceable and testable, and the architecture's document-integrity
-issues are repaired. **Status: Step 3 complete; approved for Step 4 planning.**
-The combined PUT error case returns `400 Bad Request` with
-`"please check the request payload"` because author validation precedes ID
-lookup. This and all other retained choices above are design decisions, not
-additions to `docs/requirements.md`.
+**Tracking:** Documented in architecture (Database Migration section); implementation tracked in impl-plan.
+
+---
+
+#### 2. Breaking Change in Response Format (HIGH) → **ACCEPTED**
+
+**Risk Found:** `GET /books` response format changes from flat array `[...]` to paginated object `{content: [...], page, size, totalElements, totalPages}`. Any client consuming US-101 API will break.
+
+**Decision:** ACCEPTED — Breaking change is acceptable for a learning project. Versioning adds unnecessary complexity.
+
+**Mitigation:**
+- Document breaking change in CHANGELOG with migration notes
+- Note: If this were production, would consider `/v2/books` endpoint or opt-in `paginated=true` param
+
+**Tracking:** Add CHANGELOG entry during implementation; noted in architecture Design Decision #9.
+
+---
+
+#### 3. Category Query Performance (MEDIUM) → **FIXED**
+
+**Risk Found:** Case-insensitive filtering on join table without index could cause linear scans with 1000+ books, violating non-functional requirement for responsiveness.
+
+**Decision:** FIXED — Add database index on `LOWER(category)`.
+
+**Resolution:**
+- Migration script includes: `CREATE INDEX idx_book_categories_lower_category ON book_categories(LOWER(category))`
+- Ensures efficient lookup for category filters
+
+**Tracking:** Documented in architecture (Database Migration section and Design Decision #6).
+
+---
+
+#### 4. Enum Sort Order Ambiguity (MEDIUM) → **ACCEPTED**
+
+**Risk Found:** Sorting by `status` uses alphabetical order (`READ`, `READING`, `UNREAD`), not logical progression order (`UNREAD` → `READING` → `READ`). Users might find this confusing.
+
+**Decision:** ACCEPTED — Defer to future story if users complain.
+
+**Rationale:**
+- Alphabetical sort is consistent and predictable
+- Custom sort order adds complexity (enum ordinal mapping or custom comparator)
+- Minimal impact for US-103 scope
+- Can be revisited in US-104+ if needed
+
+**Tracking:** Documented as known limitation in architecture (Risks and Mitigations #3); will note in CHANGELOG.
+
+---
+
+#### 5. Category Validation Location Unclear (MEDIUM) → **FIXED**
+
+**Risk Found:** Architecture was vague on where category validation (1-50 chars, non-blank) occurs. Could result in duplicated validation in controller AND service, or inconsistent validation.
+
+**Decision:** FIXED — Clarified service layer validation strategy.
+
+**Resolution:**
+- All business validation (category length, enum parsing, field constraints) occurs in **service layer**
+- Controller delegates to service; keeps controller thin
+- Consistent with existing validation pattern
+- Validation is unit-testable in isolation
+
+**Tracking:** Documented in architecture (Service Layer section).
+
+---
+
+#### 6. Error Message Consistency (LOW) → **FIXED**
+
+**Risk Found:** Invalid enum values throw `IllegalArgumentException`, which might be mapped to generic error message instead of requirements-specified `"please check the request payload"`.
+
+**Decision:** FIXED — Explicit error handler specified.
+
+**Resolution:**
+- `GlobalExceptionHandler` must handle `IllegalArgumentException` from enum parsing
+- Return `400 Bad Request` with exact message: `"please check the request payload"`
+- Same for category validation errors (via `InvalidBookException`)
+- 404 errors remain: `"no book present"`
+
+**Tracking:** Documented in architecture (Exception Handling section).
+
+---
+
+#### 7. Multiple Category Filter OR Logic Complexity (LOW) → **CLARIFIED**
+
+**Risk Found:** Implementing `?category=Fiction&category=History` with OR semantics using Spring Data JPA `Specification` with complex `OR` predicates is non-trivial and error-prone.
+
+**Decision:** FIXED — Clarified implementation approach using `IN` clause.
+
+**Resolution:**
+- Use `IN` clause on join table: `WHERE LOWER(bc.category) IN (:categories)`
+- Simpler than `Specification` with OR predicates
+- More efficient query plan
+- Straightforward to implement and test
+
+**Tracking:** Documented in architecture (Data Flow section and Design Decision #6).
+
+---
+
+#### 8. DTO Mapping Strategy Undefined (LOW) → **DEFERRED**
+
+**Risk Found:** Strategy for mapping `Book` entity to `BookResponse` DTO is unclear (manual mapping vs MapStruct vs ModelMapper).
+
+**Decision:** DEFERRED — Choose during implementation.
+
+**Rationale:**
+- Small entity; manual mapping is acceptable
+- Can introduce MapStruct/ModelMapper if needed
+- Not critical to architecture design
+
+**Tracking:** Note for impl-plan; developer choice during implementation.
+
+---
+
+## Request Validation Follow-up — 2026-12-31
+
+**Reviewed Change:** Replace untyped mutation request maps with validated request DTOs, adapting the linked repository's DTO/Bean Validation pattern.
+
+**Risk Found:** Binding maps in the controller relies on casts and manual validation and can turn malformed or incorrectly typed JSON into inconsistent failures.
+
+**Decision:** FIXED — Use dedicated request records with `@Valid` and Jakarta Bean Validation, and map validation/deserialization failures to the existing 400 error body.
+
+**Compatibility Check:** Keep `POST /books`, `PUT /books/{id}`, and `PATCH /books/{id}/status` paths and JSON names unchanged. Preserve case-insensitive status values, optional update fields, immutable title, all US-103 response fields, and paginated `GET /books` behavior. Service validation remains as a defensive guard.
+
+**Tracking:** Reflected in `docs/architecture.md`, `docs/impl-plan.md`, and controller validation tests. No model or database migration is needed.
+
+### Design Strengths
+
+The following design decisions were validated as sound:
+
+1. ✅ **Service layer introduction** — Keeps controller thin, logic testable
+2. ✅ **Spring Data JPA `Pageable`** — Leverages framework abstraction correctly
+3. ✅ **`@ElementCollection` for categories** — Normalized, queryable, JPA-managed
+4. ✅ **JPA Auditing for `createdAt`** — Avoids boilerplate, automatic population
+5. ✅ **`Specification` API for filtering** — Supports dynamic query composition
+6. ✅ **DTOs for response** — Decouples API contract from entity model
+
+### Architecture Updates Made
+
+The following changes were made to `docs/architecture.md` based on review findings:
+
+1. Added **Database Migration** section with Flyway script specification
+2. Clarified **Service Layer validation strategy** (all validation in service)
+3. Specified **IN clause approach** for multiple category filters (Data Flow)
+4. Added **performance index** on `LOWER(category)` (Database Migration)
+5. Updated **Exception Handling** with exact error messages per requirements
+6. Expanded **Design Decision #6** with category filter implementation details
+7. Added **Design Decision #10** documenting Flyway migration approach
+8. Updated **Risks and Mitigations** section with resolution status for all 5 risks
+
+### Approval Status
+
+✅ **APPROVED** — Architecture is ready for implementation planning.
+
+**Conditions:**
+- Flyway migration script must be implemented as specified
+- Service layer validation must be unit-tested
+- Category query performance must be verified with 1000+ test records
+- Breaking change must be documented in CHANGELOG
+
+### Next Steps
+
+1. Proceed to **Step 4: Planning** to create implementation plan
+2. Implementation plan should include:
+   - Task breakdown for Flyway migration
+   - Service layer validation test cases
+   - Performance test scenario with 1000+ books
+   - CHANGELOG update task

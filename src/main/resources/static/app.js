@@ -12,8 +12,13 @@ async function loadBooks() {
   try {
     const response = await fetch('/books');
     if (!response.ok) throw new Error('Could not load books.');
-    const books = await response.json();
-    count.textContent = books.length;
+    const data = await response.json();
+
+    // US-103: Handle paginated response format
+    const books = data.content || [];
+    const totalBooks = data.totalElements || books.length;
+
+    count.textContent = totalBooks;
     shelf.innerHTML = books.length ? books.map(renderBook).join('') : '<p class="empty">Your shelf is waiting for its first story.</p>';
   } catch (error) {
     shelf.innerHTML = `<p class="empty error">${error.message}</p>`;
@@ -21,7 +26,20 @@ async function loadBooks() {
 }
 
 function renderBook(book) {
-  return `<article class="book"><h3 class="book-title">${escapeHtml(book.title)}</h3><p class="book-author">${escapeHtml(book.author)}</p></article>`;
+  const statusBadge = book.status ? `<span class="status-badge status-${book.status.toLowerCase()}">${book.status}</span>` : '';
+  const categories = book.categories && book.categories.length
+    ? `<p class="book-categories">${book.categories.map(c => `<span class="category-tag">${escapeHtml(c)}</span>`).join('')}</p>`
+    : '';
+
+  return `
+    <article class="book">
+      <div class="book-header">
+        <h3 class="book-title">${escapeHtml(book.title)}</h3>
+        ${statusBadge}
+      </div>
+      <p class="book-author">by ${escapeHtml(book.author)}</p>
+      ${categories}
+    </article>`;
 }
 
 function escapeHtml(value) {

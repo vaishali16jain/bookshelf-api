@@ -46,6 +46,10 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
     WebDriverManager.chromedriver().setup();
     ChromeOptions options = new ChromeOptions();
     options.addArguments("--window-size=1280,800");
+    // Visible Chrome locally; headless on CI runners (GitHub Actions sets CI=true) where no display exists.
+    if (System.getenv("CI") != null) {
+      options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage");
+    }
     driver = new ChromeDriver(options);
   }
 
@@ -87,7 +91,7 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
         .get("/books")
         .then()
         .statusCode(200)
-        .body("$", hasSize(1));
+        .body("content", hasSize(1));
 
     given()
         .contentType(ContentType.JSON)
@@ -99,11 +103,11 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
         .body("author", equalTo("New Author"))
         .body("title", equalTo("Dune"));
 
-    when().get("/books").then().statusCode(200).body("[0].author", equalTo("New Author"));
+    when().get("/books").then().statusCode(200).body("content[0].author", equalTo("New Author"));
 
     when().delete("/books/{id}", id).then().statusCode(204);
 
-    when().get("/books").then().statusCode(200).body("$", hasSize(0));
+    when().get("/books").then().statusCode(200).body("content", hasSize(0));
   }
 
   @Test
@@ -167,7 +171,7 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
         .get("/books")
         .then()
         .statusCode(200)
-        .body("$", hasSize(0));
+        .body("content", hasSize(0));
   }
 
   @Test
@@ -184,6 +188,7 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
     WebElement bookTitle = driver.findElement(By.cssSelector(".book-title"));
     WebElement bookAuthor = driver.findElement(By.cssSelector(".book-author"));
     Assert.assertEquals(bookTitle.getText(), "Dune");
-    Assert.assertEquals(bookAuthor.getText(), "Frank Herbert");
+    // US-103 UI renders the author as "by <author>"
+    Assert.assertEquals(bookAuthor.getText(), "by Frank Herbert");
   }
 }

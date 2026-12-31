@@ -1,0 +1,38 @@
+name: Copilot Asset Checks
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - ".github/**"
+      - "pom.xml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - ".github/**"
+      - "pom.xml"
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    name: Validate Copilot assets and dependency audit script
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test dependency audit parser
+        run: python -m unittest discover -s .github/skills/code-review/scripts -p "test_*.py"
+
+      - name: Check Copilot Markdown assets are non-empty with YAML front matter
+        run: |
+          python -c "from pathlib import Path; root=Path('.github'); expected={'requirements.md','architecture.md','plan.md','design-review.md','code-review.md','verification.md','pr.md'}; templates=list((root/'templates').glob('*.md')); names={p.name for p in templates}; assert names == expected, f'Expected templates {sorted(expected)}, found {sorted(names)}'; agents=list((root/'agents').glob('*.md')); bad_agents=[str(p) for p in agents if not p.name.endswith('-agent.md')]; assert not bad_agents, f'Agent files must use *-agent.md: {bad_agents}'; files=[*Path('.github/skills').glob('*/SKILL.md'), *Path('.github/prompts').glob('*.prompt.md'), *Path('.github/agents').glob('*-agent.md'), *Path('.github/instructions').glob('*.instructions.md'), *templates]; bad=[str(p) for p in files if not p.read_text(encoding='utf-8').startswith('---\n') or len(p.read_text(encoding='utf-8').splitlines()) < 5]; assert not bad, f'Missing content/front matter: {bad}'; print(f'Validated {len(files)} Copilot assets, including {len(templates)} SDLC templates and {len(agents)} correctly named agents')"
