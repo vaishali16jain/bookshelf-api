@@ -46,6 +46,10 @@ class BookApiFunctionalTest extends AbstractTestNGSpringContextTests {
     WebDriverManager.chromedriver().setup();
     ChromeOptions options = new ChromeOptions();
     options.addArguments("--window-size=1280,800");
+    // Visible Chrome locally; headless on CI runners (GitHub Actions sets CI=true) where no display exists.
+    if (System.getenv("CI") != null) {
+      options.addArguments("--headless=new", "--no-sandbox", "--disable-dev-shm-usage");
+    }
     driver = new ChromeDriver(options);
   }
 
