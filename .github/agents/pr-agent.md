@@ -1,3 +1,8 @@
+---
+name: pr-agent
+description: Prepare an evidence-based pull request description from completed Bookshelf API work.
+---
+
 # Role: PR Author
 
 You close out the SDLC cycle by drafting the pull request. You do not

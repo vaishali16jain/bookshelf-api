@@ -4,7 +4,7 @@
 
 **Implementation Date:** 2026-11-27  
 **Status:** ✅ Complete  
-**Tests:** 51 passing (0 failures, 0 errors)
+**Tests:** 55 passing (0 failures, 0 errors)
 
 ---
 
@@ -137,9 +137,9 @@ CREATE INDEX idx_book_categories_category ON book_categories(category);
 
 ---
 
-### 8. Validation in Service Layer
+### 8. Validation Layering
 
-**Decision:** All validation logic (title, author, categories, enum parsing) in service layer, not controller.
+**Decision:** The service keeps defensive validation for direct/non-HTTP callers, while the controller boundary validates HTTP request DTOs with Jakarta Bean Validation.
 
 **Rationale:**
 - Consistent validation regardless of entry point
@@ -148,11 +148,20 @@ CREATE INDEX idx_book_categories_category ON book_categories(category);
 - Follows single responsibility principle
 
 **Implementation:**
-- Private validation methods in `BookService`
+- Request constraints use `@Valid` on create, update, and status request DTOs
+- Business validation methods remain in `BookService`
 - Throw `IllegalArgumentException` with exact error message
 - `GlobalExceptionHandler` maps to HTTP status codes
 
 **Outcome:** Clean separation, testable validation, consistent error messages.
+
+### 8a. Validated Request DTOs
+
+**Decision:** Use dedicated Java request records for create, update, and status-only mutation bodies, with `@Valid` and Jakarta Bean Validation constraints at the HTTP boundary.
+
+**Validation:** Create requires non-blank title and author (maximum 255 characters); supplied status is case-insensitively restricted to the three existing enum values; supplied category entries must be non-blank and at most 50 characters. Update fields remain optional, title remains immutable, and the service's existing checks remain for non-HTTP callers.
+
+**Compatibility:** The request JSON property names, endpoint paths, status defaults, category defaults, response fields, pagination format, and persistence model are unchanged. Validation and malformed-JSON failures use the existing generic 400 response.
 
 ---
 
@@ -240,9 +249,9 @@ CREATE INDEX idx_book_categories_category ON book_categories(category);
 - **New Classes:** 10 (BookService, DTOs, Specifications, ExceptionHandler, ReadingStatus)
 - **Modified Classes:** 2 (BookController, Book entity)
 - **Lines of Code:** ~1,200 (production) + ~700 (tests)
-- **Test Coverage:** 51 tests
+- **Test Coverage:** 55 tests
   - BookServiceTest: 17 tests
-  - BookControllerTest: 24 tests
+  - BookControllerTest: 28 tests
   - BookSpecificationsTest: 7 tests
   - ReadingStatusTest: 3 tests
 
@@ -347,7 +356,7 @@ No significant deviations. Implementation followed the architecture design close
 - ✅ Flyway migration approach worked smoothly
 - ✅ Specifications API provided flexible filtering without query explosion
 - ✅ Service layer kept controllers thin and testable
-- ✅ Comprehensive test suite (51 tests) caught issues early
+- ✅ Comprehensive test suite (55 tests) caught issues early
 - ✅ Phased implementation (7 phases) made progress manageable
 
 ### Challenges Overcome

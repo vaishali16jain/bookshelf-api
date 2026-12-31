@@ -188,8 +188,8 @@ Tasks are ordered by dependency: foundational pieces (models, enums, DTOs) → d
 **Task 4.2: Add BookController.updateStatus endpoint**
 - **Description:** 
   - Create `PATCH /books/{id}/status` endpoint
-  - Accept `@PathVariable Long id`, `@RequestBody` with `status` field
-  - Parse `status` string → `ReadingStatus` enum (case-insensitive), throw `InvalidBookException` on parse failure
+  - Accept `@PathVariable String id`, `@Valid @RequestBody BookStatusRequest` with a `status` field
+  - Validate status through Jakarta Bean Validation and parse the accepted string case-insensitively
   - Call `bookService.updateStatus(id, status)`
   - Map `Book` → `BookResponse`
   - Return `ResponseEntity<BookResponse>` with `200 OK`
@@ -200,8 +200,8 @@ Tasks are ordered by dependency: foundational pieces (models, enums, DTOs) → d
 **Task 4.3: Update BookController.updateBook to accept status and categories**
 - **Description:** 
   - Modify existing `PUT /books/{id}` endpoint (if exists, or create)
-  - Accept `@RequestBody` with fields: `author`, `status`, `categories` (all optional)
-  - Parse `status` if present (case-insensitive), throw `InvalidBookException` on failure
+  - Accept `@Valid @RequestBody BookUpdateRequest` with fields: `author`, `status`, `categories` (optional)
+  - Validate supplied fields through Jakarta Bean Validation; parse status case-insensitively
   - Call `bookService.updateBook(id, author, status, categories)`
   - Map `Book` → `BookResponse`
   - Return `ResponseEntity<BookResponse>` with `200 OK`
@@ -212,8 +212,8 @@ Tasks are ordered by dependency: foundational pieces (models, enums, DTOs) → d
 **Task 4.4: Update BookController.createBook to accept status and categories**
 - **Description:** 
   - Modify existing `POST /books` endpoint
-  - Update `@RequestBody` to accept optional `status` and `categories` fields
-  - Parse `status` if present (case-insensitive), throw `InvalidBookException` on failure
+  - Bind `@Valid @RequestBody BookCreateRequest` with required `title`/`author` and optional `status`/`categories`
+  - Validate request fields through Jakarta Bean Validation; parse status case-insensitively
   - Call `bookService.createBook(title, author, status, categories)`
   - Map `Book` → `BookResponse`
   - Return `ResponseEntity<BookResponse>` with `201 Created`
@@ -453,6 +453,10 @@ Tasks are ordered by dependency: foundational pieces (models, enums, DTOs) → d
 - **Phase 7 (Documentation):** 3 tasks, ~1-2 hours
 
 **Total estimated effort:** ~20-27 hours
+
+### Request Validation Follow-up
+
+The completed API layer uses `BookCreateRequest`, `BookUpdateRequest`, and `BookStatusRequest` records with `@Valid` and Jakarta Bean Validation. Validation errors and unreadable JSON map to the existing generic 400 response. This is an internal binding/validation change only: endpoint paths, US-103 fields, response DTOs, pagination behavior, and persistence remain unchanged.
 
 ### Risks and Blockers
 

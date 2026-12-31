@@ -2,16 +2,20 @@ package com.example.bookshelf.controller;
 
 import com.example.bookshelf.dto.BookResponse;
 import com.example.bookshelf.dto.PagedResponse;
+import com.example.bookshelf.dto.BookCreateRequest;
+import com.example.bookshelf.dto.BookStatusRequest;
+import com.example.bookshelf.dto.BookUpdateRequest;
 import com.example.bookshelf.model.Book;
 import com.example.bookshelf.model.ReadingStatus;
 import com.example.bookshelf.service.BookService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 
 /**
  * REST controller for Book API endpoints.
@@ -56,7 +60,7 @@ public class BookController {
         ReadingStatus statusEnum = null;
         if (status != null && !status.isBlank()) {
             try {
-                statusEnum = ReadingStatus.valueOf(status.toUpperCase());
+                statusEnum = parseStatus(status);
             } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException("please check the request payload");
             }
@@ -82,23 +86,10 @@ public class BookController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<BookResponse> updateStatus(
             @PathVariable String id,
-            @RequestBody Map<String, String> body) {
-
-        // Extract and parse status
-        String statusStr = body.get("status");
-        if (statusStr == null || statusStr.isBlank()) {
-            throw new IllegalArgumentException("please check the request payload");
-        }
-
-        ReadingStatus status;
-        try {
-            status = ReadingStatus.valueOf(statusStr.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("please check the request payload");
-        }
+            @Valid @RequestBody BookStatusRequest body) {
 
         // Call service
-        Book updatedBook = bookService.updateStatus(id, status);
+        Book updatedBook = bookService.updateStatus(id, parseStatus(body.status()));
 
         // Map to response
         BookResponse response = BookResponse.fromEntity(updatedBook);
@@ -117,30 +108,14 @@ public class BookController {
     @PutMapping("/{id}")
     public ResponseEntity<BookResponse> updateBook(
             @PathVariable String id,
-            @RequestBody Map<String, Object> body) {
-
-        // Extract fields
-        String author = (String) body.get("author");
-
-        // Parse status if present
-        ReadingStatus status = null;
-        if (body.containsKey("status")) {
-            String statusStr = (String) body.get("status");
-            if (statusStr != null && !statusStr.isBlank()) {
-                try {
-                    status = ReadingStatus.valueOf(statusStr.toUpperCase());
-                } catch (IllegalArgumentException e) {
-                    throw new IllegalArgumentException("please check the request payload");
-                }
-            }
-        }
-
-        // Extract categories if present
-        @SuppressWarnings("unchecked")
-        List<String> categories = body.containsKey("categories") ? (List<String>) body.get("categories") : null;
+            @Valid @RequestBody BookUpdateRequest body) {
 
         // Call service
-        Book updatedBook = bookService.updateBook(id, author, status, categories);
+        Book updatedBook = bookService.updateBook(
+                id,
+                body.author(),
+                body.status() == null ? null : parseStatus(body.status()),
+                body.categories());
 
         // Map to response
         BookResponse response = BookResponse.fromEntity(updatedBook);
@@ -157,31 +132,14 @@ public class BookController {
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public BookResponse createBook(@RequestBody Map<String, Object> body) {
-
-        // Extract required fields
-        String title = (String) body.get("title");
-        String author = (String) body.get("author");
-
-        // Parse optional status
-        ReadingStatus status = null;
-        if (body.containsKey("status")) {
-            String statusStr = (String) body.get("status");
-            if (statusStr != null && !statusStr.isBlank()) {
-                try {
-                    status = ReadingStatus.valueOf(statusStr.toUpperCase());
-                } catch (IllegalArgumentException e) {
-                    throw new IllegalArgumentException("please check the request payload");
-                }
-            }
-        }
-
-        // Extract optional categories
-        @SuppressWarnings("unchecked")
-        List<String> categories = body.containsKey("categories") ? (List<String>) body.get("categories") : null;
+    public BookResponse createBook(@Valid @RequestBody BookCreateRequest body) {
 
         // Call service
-        Book createdBook = bookService.createBook(title, author, status, categories);
+        Book createdBook = bookService.createBook(
+                body.title(),
+                body.author(),
+                body.status() == null ? null : parseStatus(body.status()),
+                body.categories());
 
         // Map to response
         return BookResponse.fromEntity(createdBook);
@@ -197,5 +155,9 @@ public class BookController {
     public ResponseEntity<List<String>> getAllCategories() {
         List<String> categories = bookService.getAllCategories();
         return ResponseEntity.ok(categories);
+    }
+
+    private ReadingStatus parseStatus(String status) {
+        return ReadingStatus.valueOf(status.toUpperCase(Locale.ROOT));
     }
 }

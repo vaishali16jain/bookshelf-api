@@ -147,6 +147,18 @@ The architecture design for US-103 was reviewed against requirements to identify
 
 ---
 
+## Request Validation Follow-up — 2026-12-31
+
+**Reviewed Change:** Replace untyped mutation request maps with validated request DTOs, adapting the linked repository's DTO/Bean Validation pattern.
+
+**Risk Found:** Binding maps in the controller relies on casts and manual validation and can turn malformed or incorrectly typed JSON into inconsistent failures.
+
+**Decision:** FIXED — Use dedicated request records with `@Valid` and Jakarta Bean Validation, and map validation/deserialization failures to the existing 400 error body.
+
+**Compatibility Check:** Keep `POST /books`, `PUT /books/{id}`, and `PATCH /books/{id}/status` paths and JSON names unchanged. Preserve case-insensitive status values, optional update fields, immutable title, all US-103 response fields, and paginated `GET /books` behavior. Service validation remains as a defensive guard.
+
+**Tracking:** Reflected in `docs/architecture.md`, `docs/impl-plan.md`, and controller validation tests. No model or database migration is needed.
+
 ### Design Strengths
 
 The following design decisions were validated as sound:

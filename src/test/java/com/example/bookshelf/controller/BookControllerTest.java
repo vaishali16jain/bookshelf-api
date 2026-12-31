@@ -67,7 +67,7 @@ class BookControllerTest {
         createBook("Book 2", "Author", ReadingStatus.UNREAD, List.of());
         createBook("Book 3", "Author", ReadingStatus.READ, List.of());
 
-        mockMvc.perform(get("/books").param("status", "READ"))
+        mockMvc.perform(get("/books").param("status", "read"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
                 .andExpect(jsonPath("$.totalElements").value(2))
@@ -233,6 +233,26 @@ class BookControllerTest {
     }
 
     @Test
+    void testCreateBook_MissingTitle_Returns400() throws Exception {
+        Map<String, Object> request = Map.of("author", "Author");
+
+        mockMvc.perform(post("/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("please check the request payload"));
+    }
+
+    @Test
+    void testCreateBook_MalformedJson_Returns400() throws Exception {
+        mockMvc.perform(post("/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("please check the request payload"));
+    }
+
+    @Test
     void testCreateBook_InvalidStatus_Returns400() throws Exception {
         Map<String, Object> request = Map.of(
                 "title", "Book",
@@ -254,6 +274,21 @@ class BookControllerTest {
                 "title", "Book",
                 "author", "Author",
                 "categories", List.of(longCategory)
+        );
+
+        mockMvc.perform(post("/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("please check the request payload"));
+    }
+
+    @Test
+    void testCreateBook_BlankCategory_Returns400() throws Exception {
+        Map<String, Object> request = Map.of(
+                "title", "Book",
+                "author", "Author",
+                "categories", List.of(" ")
         );
 
         mockMvc.perform(post("/books")
@@ -294,6 +329,15 @@ class BookControllerTest {
     }
 
     @Test
+    void testUpdateStatus_MissingStatus_Returns400() throws Exception {
+        mockMvc.perform(patch("/books/{id}/status", "book-id")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("please check the request payload"));
+    }
+
+    @Test
     void testUpdateStatus_BookNotFound_Returns404() throws Exception {
         Map<String, String> request = Map.of("status", "READ");
 
@@ -310,7 +354,10 @@ class BookControllerTest {
     void testUpdateBook_Author() throws Exception {
         Book book = createBook("Book", "Original Author", ReadingStatus.UNREAD, List.of());
 
-        Map<String, Object> request = Map.of("author", "Updated Author");
+        Map<String, Object> request = Map.of(
+                "title", "Attempted title change",
+                "author", "Updated Author"
+        );
 
         mockMvc.perform(put("/books/{id}", book.getId())
                         .contentType(MediaType.APPLICATION_JSON)

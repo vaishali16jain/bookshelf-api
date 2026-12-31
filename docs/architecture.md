@@ -34,7 +34,7 @@
   - **Category validation**: Ensure each category is 1-50 chars, non-blank (validation happens in service layer before persistence)
   - **Get unique categories**: Query distinct categories across all books, sorted alphabetically (case-insensitive)
 - If service layer does not exist yet, introduce it here to keep controller thin and logic testable
-- **Validation strategy**: All business validation (category length, enum parsing, field constraints) occurs in service layer, not controller, for consistency and testability
+- **Validation strategy**: HTTP request DTOs use Jakarta Bean Validation through `@Valid` for request-shape constraints (required title/author, status values, and category elements). `BookService` retains defensive business validation for calls outside the HTTP boundary. The controller maps valid status strings case-insensitively before calling the service.
 
 **Controller Layer (`controller/BookController.java`)**
 - Modify `GET /books` signature:
@@ -45,7 +45,7 @@
 - Add `PATCH /books/{id}/status` endpoint to update only `status` field
 - Add `GET /categories` endpoint returning `List<String>` of unique categories
 - Modify `POST /books` to accept optional `status` and `categories` fields in request body
-- Validation: use `@Valid` and custom validators for enum parsing, category length
+- Validation: bind request bodies to dedicated DTOs and use `@Valid` with Jakarta Bean Validation; preserve the existing JSON fields and response contract
 
 **Response DTOs (new `dto/` package or inline)**
 - `PagedResponse<T>`: wraps `content`, `page`, `size`, `totalElements`, `totalPages`
@@ -172,3 +172,10 @@
    - **Decision**: Flyway migration script with column defaults, join table creation, index, and explicit backfill
    - **Tracking**: See Database Migration section above
 
+## Request DTO and Validation Amendment
+
+- `POST /books`, `PUT /books/{id}`, and `PATCH /books/{id}/status` bind to dedicated request DTOs rather than untyped maps.
+- Jakarta Bean Validation checks title/author lengths and required text on create, optional update text when present, allowed case-insensitive status strings, and each category element (non-blank, at most 50 characters).
+- Invalid DTOs and malformed JSON retain the established `400 Bad Request` body: `{"message":"please check the request payload"}`.
+- DTO conversion does not change endpoint paths, request field names, response DTOs, or `GET /books` pagination/metadata. `BookResponse` continues to include `id`, `title`, `author`, `status`, `categories`, and `createdAt`.
+- `BookService` validation remains as a guard for non-HTTP callers; request validation is performed at the controller boundary.

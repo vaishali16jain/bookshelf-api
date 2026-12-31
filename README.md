@@ -18,7 +18,7 @@ Open `http://localhost:8080/` in a browser to use the bookshelf UI.
 - 📄 **Pagination**: Efficient pagination with metadata (page, size, totalElements, totalPages)
 - 🗂️ **Categories**: Organize books with multiple categories, case-insensitive matching
 - ⏱️ **Timestamps**: Auto-tracked creation timestamps for all books
-- ✅ **Comprehensive Testing**: 51 automated tests covering all features
+- ✅ **Comprehensive Testing**: 55 automated tests covering all features
 
 ## Quick Start
 
@@ -100,7 +100,7 @@ mvn test -Dtest=BookControllerTest
 mvn test -Dtest=BookServiceTest
 ```
 
-**Test Coverage:** 51 tests covering all endpoints, business logic, validation, and error handling.
+**Test Coverage:** 55 tests covering all endpoints, business logic, validation, and error handling.
 
 ## API Endpoints
 
@@ -138,7 +138,7 @@ bookshelf-api/
 │   ├── db/migration/   # Flyway database migrations
 │   ├── static/         # UI assets
 │   └── application.properties
-├── src/test/java/      # 51 comprehensive tests
+├── src/test/java/      # 55 comprehensive tests
 ├── docs/               # Architecture, requirements, design docs
 └── pom.xml             # Maven dependencies
 ```
@@ -162,15 +162,41 @@ bookshelf-api/
 - `.github/agents/` — six role-specific instruction files, one per SDLC
   step: requirements, architect, reviewer (design + code review), planner,
   QA, PR
+- `.github/skills/` — reusable requirements, architecture, implementation,
+  review, verification, and PR guidance
+- `.github/prompts/` — reusable prompts for individual SDLC steps and the
+  gated end-to-end workflow
+- `.github/templates/` — substantive, reusable structures for
+  [requirements](.github/templates/requirements.md),
+  [architecture](.github/templates/architecture.md),
+  [implementation plans](.github/templates/plan.md),
+  [design reviews](.github/templates/design-review.md),
+  [code reviews](.github/templates/code-review.md),
+  [verification](.github/templates/verification.md), and
+  [PR descriptions](.github/templates/pr.md); matching skills and prompts
+  reference these templates
+- `.github/instructions/` — scoped Java, documentation, and workflow guidance
+- `.github/workflows/` — Maven build/test CI and Copilot asset checks
+
+## Safe Git staging
+
+Before committing, review `git status --short` and stage only the paths
+intended for that commit. Avoid blanket commands such as `git add -A` or
+`git add .`; they can include unrelated or sensitive files.
+
+For example, stage specific reviewed files with:
+
+```bash
+git add README.md .github/templates/requirements.md
+```
 
 ## Next steps
-1. Commit this as-is: `git add -A && git commit -m "Prototype: US-101 baseline"`
-2. Bring in a real requirement change (e.g. "add a read/unread status and
+1. Bring in a real requirement change (e.g. "add a read/unread status and
    let users filter by it") and run it through all 8 steps using the
    agents in `.github/agents/`, in order:
    requirements → architecture → design review → planning → implementation
    → code review → verify → PR.
-3. Each agent file tells you what prompt to give it — start with:
+2. Each agent file tells you what prompt to give it — start with:
    ```
    #file:.github/agents/requirements-agent.md
    #file:docs/requirements.md

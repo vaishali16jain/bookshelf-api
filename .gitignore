@@ -2,3 +2,20 @@ target/
 data/
 .idea/
 *.iml
+
+# Keep the repository's Copilot customization assets despite global ignore rules.
+!.github/agents/
+!.github/agents/*.md
+!.github/instructions/
+!.github/instructions/**
+!.github/prompts/
+!.github/prompts/**
+!.github/skills/
+!.github/skills/**
+!.github/templates/
+!.github/templates/**
+
+# Local credentials and generated/private exports
+.env
+docs/codemie/analytics/
+__pycache__/
